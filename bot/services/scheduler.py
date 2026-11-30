@@ -11,16 +11,14 @@ from datetime import datetime, timedelta
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramRetryAfter
-from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, LinkPreviewOptions, Message
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message
 from aiosqlite import Connection
 
-from bot.repo import countdowns, habits, payments, settings, tasks
-from bot.services import backup, morning, news, summary
+from bot.repo import habits, payments, settings, tasks
+from bot.services import backup, morning, summary
 from bot.services import timeutil as tu
 from bot.services.texts import clip, esc
-from bot.views import countdowns as countdown_views
 from bot.views import habits as habit_views
-from bot.views import news as news_views
 from bot.views import payments as payment_views
 from bot.views import summary as summary_views
 from bot.views import tasks as task_views
@@ -32,9 +30,6 @@ LATE_AFTER = timedelta(minutes=10)
 # Владельцу пишем, только если планировщик падает столько времени подряд, и не чаще раза в ALERT_EVERY.
 FAIL_ALERT_AFTER = timedelta(minutes=5)
 ALERT_EVERY = timedelta(days=1)
-NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
-# Telegram не принял подборку: собирать её заново каждый тик — за минуты съесть лимит GitHub без токена.
-NEWS_RETRY = timedelta(minutes=10)
 
 
 class Watchdog:
@@ -104,22 +99,19 @@ class Outbox:
         self.bot = bot
         self.owner_id = owner_id
 
-    async def send(
-        self, chat_id: int, text: str, markup: InlineKeyboardMarkup | None = None, *, preview: bool = True
-    ) -> bool:
+    async def send(self, chat_id: int, text: str, markup: InlineKeyboardMarkup | None = None) -> bool:
         """True — обработано (доставлено или повторять бессмысленно), False — повторить в следующий тик."""
-        handled, _ = await self.send_message(chat_id, text, markup, preview=preview)
+        handled, _ = await self.send_message(chat_id, text, markup)
         return handled
 
     async def send_message(
-        self, chat_id: int, text: str, markup: InlineKeyboardMarkup | None = None, *, preview: bool = True
+        self, chat_id: int, text: str, markup: InlineKeyboardMarkup | None = None
     ) -> tuple[bool, Message | None]:
-        """Как send, плюс само сообщение — None, если ничего не ушло. preview=False — без превью ссылки."""
+        """Как send, плюс само сообщение — None, если ничего не ушло."""
         sent: list[Message] = []
-        extra = {} if preview else {"link_preview_options": NO_PREVIEW}
 
         async def request() -> None:
-            sent.append(await self.bot.send_message(chat_id, text, reply_markup=markup, **extra))
+            sent.append(await self.bot.send_message(chat_id, text, reply_markup=markup))
 
         handled = await self._deliver(chat_id, request)
         return handled, sent[0] if sent else None
@@ -153,14 +145,12 @@ async def tick(bot: Bot, db: Connection, now: datetime, owner_id: int | None) ->
     out = Outbox(bot, owner_id)
     await roll_recurring(db, now)
     await task_reminders(out, db, now)
-    await countdown_messages(out, db, now)
     await habit_reminders(out, db, now)
     await payment_reminders(out, db, now)
     await morning_lists(out, db, now)
     await digests(out, db, now)
     await checkins(out, db, now)
     await weekly_summaries(out, db, now)
-    await news_digests(out, db, now)
     await backups(out, db, now)
 
 
@@ -183,32 +173,6 @@ async def task_reminders(out: Outbox, db: Connection, now: datetime) -> None:
                 continue
             sent_for.add(row["id"])
         await tasks.mark_reminder_sent(db, row["reminder_id"], now)
-
-
-async def countdown_messages(out: Outbox, db: Connection, now: datetime) -> None:
-    for countdown in await countdowns.due(db, now):
-        tz = countdown["tz"]
-        today = tu.local_today(tz, now)
-        left = countdown_views.days_left(countdown, today)
-        if left < 0:
-            # День события прошёл, пока бот был выключен: поздравлять поздно. Разовый закрываем,
-            # ежегодный переносим на следующий год.
-            if countdown["yearly"]:
-                await countdowns.roll_year(db, countdown, today, tz, now)
-            else:
-                await countdowns.set_status(db, countdown, countdowns.DONE, tz, now)
-            continue
-        lead = countdown["lead_days"]
-        if lead is None or left <= lead:
-            text = countdown_views.countdown_message(countdown["title"], countdown["text"], left)
-            if not await out.send(countdown["user_id"], text):
-                continue
-        if left == 0 and countdown["yearly"]:
-            await countdowns.roll_year(db, countdown, today + timedelta(days=1), tz, now)
-        elif left == 0:
-            await countdowns.set_status(db, countdown, countdowns.DONE, tz, now)
-        else:
-            await countdowns.set_next_run(db, countdown["id"], countdowns.next_run(countdown["send_time"], tz, now))
 
 
 async def habit_reminders(out: Outbox, db: Connection, now: datetime) -> None:
@@ -287,24 +251,6 @@ async def weekly_summaries(out: Outbox, db: Connection, now: datetime) -> None:
                     continue
         next_at = settings.next_at("weekly", user["weekly_time"], tz, now)
         await settings.update(db, user["user_id"], weekly_next_at=next_at)
-
-
-async def news_digests(out: Outbox, db: Connection, now: datetime) -> None:
-    owner = await settings.due_news(db, out.owner_id, now)
-    if not owner:
-        return
-    uid, tz = owner["user_id"], owner["tz"]
-    # news_next_at = NULL бывает сразу после обновления: только планируем, без внеплановой подборки.
-    if owner["news_next_at"] is not None:
-
-        async def send(items: list[news.Item]) -> bool:
-            text = news_views.digest_text(items, tu.local_today(tz, now)) if items else news_views.EMPTY
-            return await out.send(uid, text, preview=False)
-
-        if not await news.deliver(db, now, send):
-            await settings.update(db, uid, news_next_at=tu.to_db(now + NEWS_RETRY))
-            return
-    await settings.update(db, uid, news_next_at=settings.next_at("news", owner["news_time"], tz, now))
 
 
 async def backups(out: Outbox, db: Connection, now: datetime) -> None:

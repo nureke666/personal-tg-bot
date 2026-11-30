@@ -10,7 +10,6 @@ from bot.callbacks import (
     AccCb,
     CalCb,
     CatCb,
-    CountdownCb,
     DateQuickCb,
     DaysCb,
     FinCb,
@@ -30,7 +29,7 @@ from bot.callbacks import (
     TimeCb,
 )
 from bot.keyboards.common import MENU_FINANCE, MENU_SUMMARY
-from bot.repo import countdowns, finance, habits, payments, settings, tasks
+from bot.repo import finance, habits, payments, settings, tasks
 from bot.services import timeutil as tu
 from tests.conftest import OWNER, TZ
 
@@ -355,52 +354,6 @@ async def test_double_delete_confirm_says_already_deleted(db, harness, user):
     assert await finance.category(db, OWNER, coffee) is None
     texts = [screen.text for screen in harness.screens()]
     assert any("уже удалена" in text for text in texts) and not any("перенести" in text for text in texts)
-
-
-async def test_countdown_wizard_and_send_now(db, harness):
-    target = today() + timedelta(days=10)
-    await harness.click(CountdownCb(act="new"))
-    await harness.send("🏖 Отпуск")
-    await harness.click(CalCb(action="pick", mode="f", y=target.year, m=target.month, d=target.day))
-    assert "каждый год" in harness.text
-    await harness.click(CountdownCb(act="rep", f="once"))
-    await harness.click(TimeCb(action="pick", kind="p", h=9, m=0))
-    await harness.send("До отпуска {дни}!")
-    assert "До отпуска 10 дней!" in harness.text and "каждый день в 09:00" in harness.text
-    await harness.click(CountdownCb(act="save"))
-    assert "Отсчёт создан" in harness.text
-
-    [row] = await countdowns.list_all(db, OWNER)
-    assert row["target_date"] == target.isoformat() and row["send_time"] == "09:00"
-    await harness.click(CountdownCb(act="now", id=row["id"]))
-    assert harness.text == "⏳ <b>🏖 Отпуск</b>\n\nДо отпуска 10 дней!"
-
-    await harness.click(CountdownCb(act="edit", id=row["id"], f="send_time"))
-    await harness.click(TimeCb(action="pick", kind="p", h=20, m=30))
-    assert (await countdowns.get(db, OWNER, row["id"]))["send_time"] == "20:30"
-
-
-async def test_yearly_countdown_wizard_and_revive(db, harness, user):
-    target = today() + timedelta(days=40)
-    await harness.click(CountdownCb(act="new"))
-    await harness.send("🎂 ДР мамы")
-    await harness.click(CalCb(action="pick", mode="f", y=target.year, m=target.month, d=target.day))
-    await harness.click(CountdownCb(act="rep", f="yearly7"))
-    await harness.click(TimeCb(action="pick", kind="p", h=9, m=0))
-    await harness.click(NavCb(action="skip"))
-    assert "в 09:00 за 7 дней · 🔁 каждый год" in harness.text
-    await harness.click(CountdownCb(act="save"))
-    [row] = await countdowns.list_all(db, OWNER)
-    assert row["yearly"] == 1 and row["lead_days"] == 7
-
-    # Разовый отсчёт, который уже завершился, делаем ежегодным — он оживает на следующий год.
-    past = today() - timedelta(days=3)
-    old_id = await countdowns.create(db, OWNER, "Годовщина", None, past.isoformat(), "10:00", TZ, tu.utcnow())
-    await countdowns.set_status(db, await countdowns.get(db, OWNER, old_id), countdowns.DONE, TZ, tu.utcnow())
-    await harness.click(CountdownCb(act="edit", id=old_id, f="repeat"))
-    await harness.click(CountdownCb(act="rep", f="yearly"))
-    revived = await countdowns.get(db, OWNER, old_id)
-    assert revived["status"] == countdowns.ACTIVE and revived["target_date"] == tu.add_years(past, 1).isoformat()
 
 
 async def test_habit_wizard_toggle_and_stats(db, harness):

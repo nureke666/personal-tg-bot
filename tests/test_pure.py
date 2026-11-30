@@ -1,4 +1,4 @@
-"""Чистая логика: время, тексты, отсчёты, серии, отчёты, выгрузка, быстрый ввод."""
+"""Чистая логика: время, тексты, серии, отчёты, выгрузка, быстрый ввод."""
 
 import io
 from datetime import UTC, date, datetime, time, timedelta
@@ -10,7 +10,6 @@ from bot.services import export, quick, reports, smart_task, streaks, summary
 from bot.services import timeutil as tu
 from bot.services.texts import days, fmt_money, parse_amount, plural
 from bot.views import habits as habit_views
-from bot.views.countdowns import countdown_message
 from tests.conftest import NOW, TZ
 
 # --- время ---
@@ -64,9 +63,6 @@ def test_advance_repeat_never_lands_in_the_past():
 
 def test_yearly_dates():
     assert tu.add_years(date(2024, 2, 29), 1) == date(2025, 2, 28)
-    assert tu.next_yearly(date(2026, 10, 18), date(2026, 10, 19)) == date(2027, 10, 18)
-    assert tu.next_yearly(date(2020, 5, 1), date(2026, 10, 18)) == date(2027, 5, 1)
-    assert tu.next_yearly(date(2025, 10, 18), date(2026, 10, 18)) == date(2026, 10, 18)
 
 
 def test_tz_validation_and_label():
@@ -119,24 +115,6 @@ def test_parse_amount_rejects(text):
 def test_parse_amount_options():
     assert parse_amount("-5", allow_negative=True) == -500
     assert parse_amount("0", allow_zero=True) == 0
-
-
-# --- отсчёты ---
-
-
-def test_countdown_message_counts_days():
-    text = countdown_message("🏖 Отпуск", "Пора бронировать!", 42)
-    assert "42 дня" in text and "Пора бронировать!" in text
-
-
-def test_countdown_message_placeholder():
-    assert "До отпуска 21 день!" in countdown_message("Отпуск", "До отпуска {дни}!", 21)
-
-
-def test_countdown_message_on_the_day_and_escaping():
-    text = countdown_message("<b>Свадьба</b>", None, 0)
-    assert "сегодня" in text
-    assert "&lt;b&gt;Свадьба" in text
 
 
 def test_days_helper():

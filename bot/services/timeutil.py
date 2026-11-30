@@ -92,14 +92,6 @@ def add_years(day: date, years: int) -> date:
     return date(year, day.month, min(day.day, calendar.monthrange(year, day.month)[1]))
 
 
-def next_yearly(day: date, not_before: date) -> date:
-    """Ближайшая годовщина day, не раньше not_before и хотя бы через год."""
-    years = 1
-    while add_years(day, years) < not_before:
-        years += 1
-    return add_years(day, years)
-
-
 def next_repeat_date(day: date, repeat: str, anchor_day: int | None = None) -> date:
     if repeat == REPEAT_DAILY:
         return day + timedelta(days=1)

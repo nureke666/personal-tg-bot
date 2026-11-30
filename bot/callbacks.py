@@ -55,13 +55,6 @@ class SnoozeCb(CallbackData, prefix="sz"):
     d: str = ""  # дата повторения, к которому относится напоминание
 
 
-# --- отсчёты ---
-class CountdownCb(CallbackData, prefix="cd"):
-    act: str  # list / new / open / edit / pause / resume / now / del / delok / save
-    id: int = 0
-    f: str = ""  # поле для edit: title / date / time / text
-
-
 # --- финансы ---
 class FinCb(CallbackData, prefix="fn"):
     act: str  # menu / add / report / history / limits / cats / export

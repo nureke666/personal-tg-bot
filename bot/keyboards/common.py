@@ -9,25 +9,20 @@ from aiogram.types import (
 from bot.callbacks import NavCb
 
 MENU_TASKS = "📋 Задачи"
-MENU_COUNTDOWNS = "⏳ Отсчёты"
 MENU_FINANCE = "💰 Финансы"
 MENU_HABITS = "✅ Привычки"
 MENU_SUMMARY = "📊 Итоги"
 MENU_JOURNAL = "📜 Журнал"
 MENU_SETTINGS = "⚙️ Настройки"
-MENU_BUTTONS = {MENU_TASKS, MENU_COUNTDOWNS, MENU_FINANCE, MENU_HABITS, MENU_SUMMARY, MENU_JOURNAL, MENU_SETTINGS}
+MENU_BUTTONS = {MENU_TASKS, MENU_FINANCE, MENU_HABITS, MENU_SUMMARY, MENU_JOURNAL, MENU_SETTINGS}
 
 
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text=MENU_TASKS), KeyboardButton(text=MENU_COUNTDOWNS)],
-            [KeyboardButton(text=MENU_FINANCE), KeyboardButton(text=MENU_HABITS)],
-            [
-                KeyboardButton(text=MENU_SUMMARY),
-                KeyboardButton(text=MENU_JOURNAL),
-                KeyboardButton(text=MENU_SETTINGS),
-            ],
+            [KeyboardButton(text=MENU_TASKS), KeyboardButton(text=MENU_HABITS)],
+            [KeyboardButton(text=MENU_FINANCE), KeyboardButton(text=MENU_SUMMARY)],
+            [KeyboardButton(text=MENU_JOURNAL), KeyboardButton(text=MENU_SETTINGS)],
         ],
         resize_keyboard=True,
         is_persistent=True,

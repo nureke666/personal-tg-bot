@@ -17,7 +17,6 @@ from bot import db as database
 from bot.config import Config
 from bot.handlers import (
     common,
-    countdowns,
     fallback,
     finance,
     habits,
@@ -53,7 +52,6 @@ def build_dispatcher(db: Connection, config: Config) -> Dispatcher:
         menu.router,
         common.router,
         tasks.router,
-        countdowns.router,
         finance.router,
         payments.router,
         habits.router,

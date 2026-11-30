@@ -2,9 +2,9 @@
 
 from datetime import timedelta
 
-from bot.callbacks import CatCb, CountdownCb, HabitCb, JournalCb, NavCb, SetCb, TaskCb, TaskListCb
+from bot.callbacks import CatCb, HabitCb, JournalCb, NavCb, SetCb, TaskCb, TaskListCb
 from bot.keyboards.common import MENU_JOURNAL, main_menu
-from bot.repo import countdowns, finance, habits, journal, tasks
+from bot.repo import finance, habits, journal, tasks
 from bot.services import timeutil as tu
 from bot.views.journal import journal_view
 from tests.conftest import NOW, OWNER, TZ
@@ -51,16 +51,13 @@ async def test_actions_show_up_newest_first(db, harness, user):
 async def test_other_sections_are_logged(db, harness, user):
     now = tu.utcnow()
     habit_id = await habits.create(db, OWNER, "Зарядка", tu.ALL_DAYS, None, TZ, now)
-    countdown_id = await countdowns.create(db, OWNER, "Отпуск", None, "2027-01-01", "09:00", TZ, now)
     await harness.click(HabitCb(act="toggle", id=habit_id))
     await harness.click(HabitCb(act="toggle", id=habit_id))
-    await harness.click(CountdownCb(act="pause", id=countdown_id))
     await harness.click(SetCb(act="curset", v="$"))
 
     await harness.send(MENU_JOURNAL)
     assert _entries(harness.text) == [
         "💱 Валюта: $",
-        "⏸ Отсчёт «Отпуск» на паузе",
         "⬜ Снята отметка: «Зарядка»",
         "☑️ Отмечена привычка «Зарядка»",
     ]

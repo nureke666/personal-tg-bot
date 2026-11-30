@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 from aiogram.types import InlineKeyboardMarkup
 
-from bot.callbacks import AccCb, CountdownCb, FinCb, SetCb
+from bot.callbacks import AccCb, FinCb, SetCb
 from bot.keyboards.common import btn, chunks, kb
 from bot.repo.settings import SCHEDULE_DAYS
 from bot.services.timeutil import tz_offset_label
@@ -30,18 +30,12 @@ SCHEDULES = {
         "📊 Итоги недели",
         "В воскресенье вечером присылаю итоги недели: задачи, привычки, деньги. Пустую неделю не присылаю.",
     ),
-    "news": (
-        "📰 IT-новости",
-        "Вечером присылаю 20 ссылок: самое заплюсованное на Hacker News, новые проекты из Show HN и GitHub, "
-        "модели в тренде на Hugging Face, свежие релизы claude-code, aiogram, uv и ruff. "
-        "Что уже присылал, не повторяю.",
-    ),
     "backup": (
         "💾 Бэкап базы",
         "Каждую ночь без звука присылаю файл базы. Если с сервером что-то случится, из него всё восстановится.",
     ),
 }
-SEND_NOW = {"backup": "backupnow", "morning": "morningnow", "news": "newsnow"}
+SEND_NOW = {"backup": "backupnow", "morning": "morningnow"}
 
 
 def tz_title(tz: str) -> str:
@@ -73,7 +67,6 @@ def settings_view(settings: Mapping) -> tuple[str, InlineKeyboardMarkup]:
         [btn("🌍 Часовой пояс", SetCb(act="tz")), btn("💱 Валюта", SetCb(act="cur"))],
         [btn("👛 Счета и начальные балансы", AccCb(act="list"))],
         *[[btn(_schedule_label(settings, key), SetCb(act="sched", v=key))] for key in SCHEDULES],
-        [btn("⏳ Обратные отсчёты", CountdownCb(act="list"))],
         [btn("🎯 Лимиты", FinCb(act="limits")), btn("🗂 Категории", FinCb(act="cats", v="expense"))],
     )
     return text, markup
