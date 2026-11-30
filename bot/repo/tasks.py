@@ -177,21 +177,14 @@ async def list_view(db: Connection, user_id: int, view: str, today: date, now_hm
     raise ValueError(view)
 
 
-async def counts(db: Connection, user_id: int, today: date, now_hm: str) -> dict[str, int]:
-    day = today.isoformat()
-    row = await fetchone(
+async def open_by_date(db: Connection, user_id: int) -> list[Row]:
+    """Все открытые задачи по сроку; без даты — в конце."""
+    return await fetchall(
         db,
-        """
-        SELECT
-            SUM(due_date = ?),
-            SUM(due_date = ?),
-            SUM(due_date < ? OR (due_date = ? AND due_time < ?)),
-            SUM(due_date IS NULL)
-        FROM tasks WHERE user_id = ? AND status = 'open'
-        """,
-        (day, (today + timedelta(days=1)).isoformat(), day, day, now_hm, user_id),
+        "SELECT * FROM tasks WHERE user_id = ? AND status = 'open'"
+        " ORDER BY due_date IS NULL, due_date, due_time IS NOT NULL, due_time, id",
+        (user_id,),
     )
-    return {key: value or 0 for key, value in zip(("today", "tomorrow", "overdue", "nodate"), row, strict=True)}
 
 
 async def due_reminders(db: Connection, now: datetime) -> list[Row]:
