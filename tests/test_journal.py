@@ -33,7 +33,6 @@ async def test_actions_show_up_newest_first(db, harness, user):
     await harness.click(CatCb(act="pick", id=transport["id"]))
     await harness.click(TaskListCb(view="new"))
     await harness.send("Купить хлеб")
-    await harness.click(NavCb(action="skip"))
     await harness.click(harness.button("Без даты"))
     await harness.click(NavCb(action="save"))
     [task] = await db.execute_fetchall("SELECT id FROM tasks")
