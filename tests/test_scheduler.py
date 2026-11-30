@@ -8,7 +8,7 @@ import aiosqlite
 import pytest
 
 from bot import db as database
-from bot.repo import countdowns, finance, habits, payments, settings, tasks
+from bot.repo import finance, habits, payments, settings, tasks
 from bot.services import scheduler
 from bot.services import timeutil as tu
 from bot.services.planning import reschedule_all
@@ -91,52 +91,14 @@ async def test_missed_recurring_rolls_over_and_keeps_reminding(db, user, fake_bo
     assert len(fake_bot.sent) == 2 and "Таблетки" in fake_bot.sent[1][1]
 
 
-async def test_countdown_daily_until_the_day(db, user, fake_bot):
-    countdown_id = await countdowns.create(db, OWNER, "🏖 Отпуск", None, "2026-10-19", "09:00", TZ, NOW)
-    for day, expected in ((0, "2 дня"), (1, "1 день")):
-        await scheduler.tick(fake_bot, db, NOW + timedelta(days=day, hours=1, seconds=1), OWNER)
-        assert expected in fake_bot.sent[-1][1]
-    await scheduler.tick(fake_bot, db, NOW + timedelta(days=1, hours=2), OWNER)  # повторно в тот же день не шлём
-    assert len(fake_bot.sent) == 2
-
-    await scheduler.tick(fake_bot, db, NOW + timedelta(days=2, hours=1, seconds=1), OWNER)
-    assert "сегодня" in fake_bot.sent[-1][1]
-    assert (await countdowns.get(db, OWNER, countdown_id))["status"] == countdowns.DONE
-    await scheduler.tick(fake_bot, db, NOW + timedelta(days=3, hours=1, seconds=1), OWNER)
-    assert len(fake_bot.sent) == 3
-
-
-async def test_yearly_countdown_writes_only_before_and_rolls_over(db, user, fake_bot):
-    countdown_id = await countdowns.create(
-        db, OWNER, "🎂 ДР", None, "2026-10-27", "09:00", TZ, NOW, yearly=True, lead_days=7
+async def test_old_countdowns_and_news_settings_send_nothing(db, user, fake_bot):
+    # В базе на сервере остались отсчёты и включённые новости: разделов больше нет, писать нечего.
+    await db.execute(
+        "INSERT INTO countdowns (user_id, title, target_date, send_time, next_run_at) VALUES (?, ?, ?, ?, ?)",
+        (OWNER, "Отпуск", "2026-10-20", "09:00", tu.to_db(NOW)),
     )
-    at_nine = NOW + timedelta(hours=1, seconds=1)  # 09:00 по Алматы
-    await scheduler.tick(fake_bot, db, at_nine, OWNER)  # осталось 10 дней — молчим
-    await scheduler.tick(fake_bot, db, at_nine + timedelta(days=2), OWNER)  # 8 дней — молчим
-    assert fake_bot.sent == []
-    await scheduler.tick(fake_bot, db, at_nine + timedelta(days=3), OWNER)
-    assert "7 дней" in fake_bot.sent[-1][1]
-
-    await scheduler.tick(fake_bot, db, at_nine + timedelta(days=10), OWNER)
-    assert "сегодня" in fake_bot.sent[-1][1]
-    row = await countdowns.get(db, OWNER, countdown_id)
-    assert row["target_date"] == "2027-10-27" and row["status"] == countdowns.ACTIVE
-    await scheduler.tick(fake_bot, db, at_nine + timedelta(days=11), OWNER)
-    assert len(fake_bot.sent) == 2
-
-
-async def test_yearly_countdown_missed_while_offline_moves_to_next_year(db, user, fake_bot):
-    countdown_id = await countdowns.create(db, OWNER, "Годовщина", None, "2026-10-10", "09:00", TZ, NOW, yearly=True)
-    await scheduler.tick(fake_bot, db, NOW + timedelta(hours=2), OWNER)
-    assert fake_bot.sent == []
-    assert (await countdowns.get(db, OWNER, countdown_id))["target_date"] == "2027-10-10"
-
-
-async def test_paused_countdown_is_silent(db, user, fake_bot):
-    countdown_id = await countdowns.create(db, OWNER, "Экзамен", None, "2026-11-01", "09:00", TZ, NOW)
-    countdown = await countdowns.get(db, OWNER, countdown_id)
-    await countdowns.set_status(db, countdown, countdowns.PAUSED, TZ, NOW)
-    await scheduler.tick(fake_bot, db, NOW + timedelta(hours=2), OWNER)
+    await db.execute("UPDATE settings SET news_on = 1, news_next_at = ?", (tu.to_db(NOW),))
+    await scheduler.tick(fake_bot, db, NOW + timedelta(hours=1), OWNER)
     assert fake_bot.sent == []
 
 

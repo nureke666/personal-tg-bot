@@ -5,10 +5,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from aiosqlite import Connection, Row
 
-from bot.handlers import countdowns, finance, habits, journal, summary, tasks
+from bot.handlers import finance, habits, journal, summary, tasks
 from bot.handlers import settings as settings_handlers
 from bot.keyboards.common import (
-    MENU_COUNTDOWNS,
     MENU_FINANCE,
     MENU_HABITS,
     MENU_JOURNAL,
@@ -24,12 +23,6 @@ router = Router(name="menu")
 async def open_tasks(message: Message, state: FSMContext, db: Connection, settings: Row) -> None:
     await state.clear()
     await tasks.open_menu(message, db, settings)
-
-
-@router.message(F.text == MENU_COUNTDOWNS)
-async def open_countdowns(message: Message, state: FSMContext, db: Connection, settings: Row) -> None:
-    await state.clear()
-    await countdowns.open_list(message, db, settings)
 
 
 @router.message(F.text == MENU_FINANCE)

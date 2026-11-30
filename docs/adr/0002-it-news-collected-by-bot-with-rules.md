@@ -1,7 +1,7 @@
 # ADR-0002: IT-новости собирает сам бот, по правилам и без LLM
 
 Date: 2026-11-22
-Status: accepted
+Status: superseded by ADR-0003
 
 ## Контекст
 

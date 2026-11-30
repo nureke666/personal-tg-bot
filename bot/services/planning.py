@@ -7,7 +7,7 @@ from datetime import datetime
 
 from aiosqlite import Connection
 
-from bot.repo import countdowns, habits, payments, settings, tasks
+from bot.repo import habits, payments, settings, tasks
 
 
 async def reschedule_all(db: Connection, user_id: int, now: datetime) -> None:
@@ -18,8 +18,6 @@ async def reschedule_all(db: Connection, user_id: int, now: datetime) -> None:
         user_id,
         **{f"{key}_next_at": settings.next_at(key, user[f"{key}_time"], tz, now) for key in settings.SCHEDULES},
     )
-    for countdown in await countdowns.list_all(db, user_id):
-        await countdowns.set_next_run(db, countdown["id"], countdowns.next_run(countdown["send_time"], tz, now))
     for habit in await habits.list_active(db, user_id):
         await habits.set_next_run(db, habit["id"], habits.next_run(habit["remind_time"], habit["days_mask"], tz, now))
     for payment in await payments.list_all(db, user_id):
