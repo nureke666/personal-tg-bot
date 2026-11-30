@@ -66,7 +66,7 @@ async def test_start_shows_menu(db, harness):
 async def test_create_task_wizard(db, harness):
     await harness.click(TaskListCb(view="new"))
     await harness.send("Купить хлеб")
-    await harness.click(NavCb(action="skip"))
+    assert "Когда?" in harness.text  # подробности не спрашиваем
     await harness.click(DateQuickCb(v="tomorrow"))
     await harness.click(TimeCb(action="pick", kind="t", h=18, m=0))
     await harness.click(RemindCb(off=60))  # к «в момент» добавляем «за 1 ч»
@@ -91,7 +91,6 @@ async def test_wizard_survives_restart(db, make_harness):
     await before.close()  # бот перезапустили посреди мастера
 
     after = make_harness()
-    await after.click(NavCb(action="skip"))
     await after.click(DateQuickCb(v="none"))
     await after.click(NavCb(action="save"))
     assert "Задача сохранена" in after.text
@@ -103,9 +102,13 @@ async def test_wizard_survives_restart(db, make_harness):
 async def test_task_without_date_skips_time_and_reminders(db, harness):
     await harness.click(TaskListCb(view="new"))
     await harness.send("Прочитать книгу")
-    await harness.send("«Мастер и Маргарита»")
     await harness.click(DateQuickCb(v="none"))
     assert "Проверь задачу" in harness.text
+    # Подробности добавляются через «✏️ Изменить» на проверке.
+    await harness.click(TaskFieldCb(f="menu"))
+    await harness.click(TaskFieldCb(f="details"))
+    await harness.send("«Мастер и Маргарита»")
+    assert "Проверь задачу" in harness.text and "Маргарита" in harness.text
     await harness.click(NavCb(action="save"))
     [task] = await _all_tasks(db)
     assert task["due_date"] is None and task["details"] == "«Мастер и Маргарита»"
@@ -114,10 +117,9 @@ async def test_task_without_date_skips_time_and_reminders(db, harness):
 async def test_back_and_edit_in_draft(db, harness):
     await harness.click(TaskListCb(view="new"))
     await harness.send("Черновик")
-    await harness.click(NavCb(action="back"))  # с подробностей обратно к названию
+    await harness.click(NavCb(action="back"))  # с даты обратно к названию
     assert "Что нужно сделать" in harness.text
     await harness.send("Позвонить маме")
-    await harness.click(NavCb(action="skip"))
     await harness.click(DateQuickCb(v="cal"))
     await harness.click(NavCb(action="back"))  # из календаря обратно к быстрым датам
     assert "Когда?" in harness.text

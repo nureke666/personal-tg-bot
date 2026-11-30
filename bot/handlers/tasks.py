@@ -53,8 +53,10 @@ STEPS = {
     "repeat": TaskForm.repeat,
     "confirm": TaskForm.confirm,
 }
-NEXT = {"title": "details", "details": "date", "time": "reminders", "reminders": "repeat", "repeat": "confirm"}
-PREV = {"details": "title", "date": "details", "time": "date", "reminders": "time", "repeat": "reminders"}
+# Подробности в новой задаче не спрашиваем: их добавляют через «✏️ Изменить». Переход с них оставлен
+# для мастера, начатого до обновления: его состояние лежит в SQLite и переживает перезапуск.
+NEXT = {"title": "date", "details": "date", "time": "reminders", "reminders": "repeat", "repeat": "confirm"}
+PREV = {"details": "title", "date": "title", "time": "date", "reminders": "time", "repeat": "reminders"}
 NEW_DRAFT = {"offsets": [0], "repeat": tu.REPEAT_NONE}
 BACK_TO_TASKS = kb([btn("◀ К задачам", TaskListCb(view="menu"))])
 # Что записать в журнал после правки поля сохранённой задачи.
