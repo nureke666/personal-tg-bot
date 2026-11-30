@@ -28,7 +28,7 @@ from bot.callbacks import (
     TaskListCb,
     TimeCb,
 )
-from bot.keyboards.common import MENU_FINANCE, MENU_SUMMARY
+from bot.keyboards.common import MENU_FINANCE, MENU_SUMMARY, MENU_TASKS
 from bot.repo import finance, habits, payments, settings, tasks
 from bot.services import timeutil as tu
 from tests.conftest import OWNER, TZ
@@ -161,11 +161,37 @@ async def test_edit_saved_task_and_complete(db, harness, user):
     assert await _all_tasks(db) == []
 
 
-async def test_task_lists(db, harness, user):
-    await tasks.create(db, OWNER, {"title": "Сегодня", "due_date": today().isoformat()}, TZ, tu.utcnow())
+async def test_tasks_menu_lists_open_tasks_by_date(db, harness, user):
+    day, now = today(), tu.utcnow()
+    await tasks.create(db, OWNER, {"title": "Когда-нибудь"}, TZ, now)
+    gym = {"title": "Спортзал", "due_date": (day + timedelta(days=1)).isoformat(), "due_time": "19:00"}
+    await tasks.create(db, OWNER, gym | {"repeat": "weekly"}, TZ, now)
+    await tasks.create(db, OWNER, {"title": "Оплатить", "due_date": (day - timedelta(days=1)).isoformat()}, TZ, now)
+    done_id = await tasks.create(db, OWNER, {"title": "Готово", "due_date": day.isoformat()}, TZ, now)
+    await tasks.complete(db, await tasks.get(db, OWNER, done_id), TZ, now)
+
+    await harness.send(MENU_TASKS)
+    assert "Просрочено: 1" in harness.text
+    assert harness.labels == [
+        "⚠️ вчера, весь день · Оплатить",
+        "завтра, 19:00 · Спортзал 🔁",
+        "без даты · Когда-нибудь",
+        "➕ Новая задача",
+        "✅ Выполненные",
+    ]
+    await harness.click(harness.button("Когда-нибудь"))
+    assert "Когда-нибудь" in harness.text and harness.button("✅ Выполнено")
+
+
+async def test_tasks_menu_without_tasks(db, harness, user):
+    await harness.send(MENU_TASKS)
+    assert "Открытых задач нет" in harness.text
+    assert harness.labels == ["➕ Новая задача", "✅ Выполненные"]
+
+
+async def test_old_task_filter_buttons_still_work(db, harness, user):
+    # На старых экранах «Задачи» остались кнопки фильтров — они по-прежнему открывают свой список.
     await tasks.create(db, OWNER, {"title": "Когда-нибудь"}, TZ, tu.utcnow())
-    await harness.click(TaskListCb(view="menu"))
-    assert harness.button("Сегодня (1)") and harness.button("Без даты (1)")
     await harness.click(TaskListCb(view="nodate"))
     assert harness.button("Когда-нибудь")
 

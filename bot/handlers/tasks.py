@@ -78,8 +78,8 @@ def _now_hm(settings: Row) -> str:
 
 # --- экраны ---
 async def open_menu(event: Message | CallbackQuery, db: Connection, settings: Row) -> None:
-    counts = await tasks_repo.counts(db, settings["user_id"], _today(settings), _now_hm(settings))
-    await show(event, *views.tasks_menu(counts))
+    tasks = await tasks_repo.open_by_date(db, settings["user_id"])
+    await show(event, *views.tasks_menu(tasks, _today(settings), _now_hm(settings)))
 
 
 async def show_card(

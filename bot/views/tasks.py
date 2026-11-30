@@ -29,6 +29,8 @@ REPEAT_LABELS = {
     tu.REPEAT_MONTHLY: "каждый месяц",
 }
 OFFSET_LABELS = {0: "в момент", 15: "за 15 мин", 60: "за 1 ч", 1440: "за 1 день"}
+# Задач в списке «Задачи»: в сообщении до 100 кнопок, а длиннее список уже не читается.
+MENU_LIMIT = 50
 VIEW_TITLES = {
     "today": "Сегодня",
     "tomorrow": "Завтра",
@@ -82,27 +84,34 @@ def task_card_kb(task: Mapping) -> InlineKeyboardMarkup:
     )
 
 
-def tasks_menu(counts: Mapping[str, int]) -> tuple[str, InlineKeyboardMarkup]:
-    def label(title: str, key: str) -> str:
-        return f"{title} ({counts[key]})" if counts.get(key) else title
+def _is_overdue(task: Mapping, today: date, now_hm: str) -> bool:
+    day, due_time = task["due_date"], task["due_time"]
+    if not day:
+        return False
+    return day < today.isoformat() or (day == today.isoformat() and due_time is not None and due_time < now_hm)
 
-    text = "📋 <b>Задачи</b>"
-    summary = []
-    if counts["today"]:
-        summary.append(f"сегодня: {counts['today']}")
-    if counts["overdue"]:
-        summary.append(f"просрочено: {counts['overdue']}")
-    text += "\n" + (", ".join(summary).capitalize() if summary else "На сегодня ничего не запланировано.")
-    markup = kb(
-        [btn("➕ Новая задача", TaskListCb(view="new"))],
-        [
-            btn(label("Сегодня", "today"), TaskListCb(view="today")),
-            btn(label("Завтра", "tomorrow"), TaskListCb(view="tomorrow")),
-        ],
-        [btn("7 дней", TaskListCb(view="week")), btn(label("Просроченные", "overdue"), TaskListCb(view="overdue"))],
-        [btn(label("Без даты", "nodate"), TaskListCb(view="nodate")), btn("Выполненные", TaskListCb(view="done"))],
-    )
-    return text, markup
+
+def _menu_label(task: Mapping, today: date, now_hm: str) -> str:
+    mark = "⚠️ " if _is_overdue(task, today, now_hm) else ""
+    repeat = " 🔁" if task["repeat"] != tu.REPEAT_NONE else ""
+    return f"{mark}{when_text(task['due_date'], task['due_time'], today)} · {task['title']}{repeat}"
+
+
+def tasks_menu(tasks: Sequence[Mapping], today: date, now_hm: str) -> tuple[str, InlineKeyboardMarkup]:
+    """Экран «Задачи»: сразу все открытые задачи по сроку, кнопка задачи открывает её карточку."""
+    lines = ["📋 <b>Задачи</b>"]
+    overdue = sum(_is_overdue(task, today, now_hm) for task in tasks)
+    if overdue:
+        lines.append(f"⚠️ Просрочено: {overdue}")
+    if len(tasks) > MENU_LIMIT:
+        lines.append(f"Показаны ближайшие {MENU_LIMIT} из {len(tasks)}.")
+    lines.append("Нажми на задачу, чтобы открыть." if tasks else "Открытых задач нет.")
+    rows = [
+        [btn(clip(_menu_label(task, today, now_hm), 60), TaskCb(act="open", id=task["id"]))]
+        for task in tasks[:MENU_LIMIT]
+    ]
+    rows.append([btn("➕ Новая задача", TaskListCb(view="new")), btn("✅ Выполненные", TaskListCb(view="done"))])
+    return "\n".join(lines), kb(*rows)
 
 
 def _list_label(task: Mapping, view: str, today: date) -> str:
